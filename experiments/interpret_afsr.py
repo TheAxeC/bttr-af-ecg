@@ -1,12 +1,16 @@
-"""Regenerate the AF-in-SR interpretability block maps with the CORRECTED config.
-
-The old interpret_predict_blocks.* used median_beat_rr (the detection config), whose RR pseudo-leads are
-dead weight in afsr. Here: morphology-only median_beat, K=8. Fits BTTR on the full cohort for the
-glass-box lead figure (substrate map); negatives drawn at seed 0.
+"""The AF-in-SR block maps: BTTR (K = 8) fit on every record of the seed-0 draw of each cohort, on the
+R-peak-aligned median beat (median_beat, 12 leads).
 
 Produces BOTH cohorts so the reproduce flow is complete:
   - AFIB-only (primary)  -> interpret_afsr_afibonly_blocks.{npz,png}  (the manuscript figure; weight_fractions primary)
   - AFIB+AFLT (secondary) -> interpret_afsr_blocks.{npz,png}          (weight_fractions secondary)
+
+Each npz holds maps (K, T, L), b (K,), t (s), leads, block_terms (N, K: each training record's term of
+each block in the decision score, read by experiments.block_contributions) and train_score (N,). The PNG
+is interpret.render_block_maps: each block's signed contribution map b_k W_k (positive toward AF) on one
+shared symmetric colour scale with its colorbar, the panels ordered by the block's share of the training
+score variance, the QRS, ST and T window starts of experiments.weight_fractions, the R-peak, and each
+panel titled with its block number, |b| and that share.
 """
 from __future__ import annotations
 

@@ -5,3 +5,14 @@ __pycache__/
 *.py[cod]
 .secrets/
 .DS_Store
+/data/
+/figures/
+*.pyc
+.cache/
+.pytest_cache/
+.ipynb_checkpoints/
+.env
+.env.*
+*.pem
+*.key
+secrets/

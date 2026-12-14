@@ -22,6 +22,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 
 from core import config
 from core import preprocess as pp
+from core.evaluate import fold_rescale
 from experiments.harden_afsr import _afsr_frames, _build_recs, load_db
 
 DEV = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -74,11 +75,17 @@ def _train_one(Xtr, ytr, Xva, yva, n_leads, seed):
     return model
 
 
-def cnn_oof(X, y, groups, fold_seed=SEED):
+def cnn_oof(X, y, groups, fold_seed=SEED, info=None):
     """X: (N, leads, time). Returns OOF scores aligned to samples (3-seed ensemble).
     fold_seed sets the outer patient-grouped split, so the CNN can be scored on the
-    same folds as BTTR under the ten-draw protocol (fold seed = draw seed)."""
-    s = np.zeros(len(y))
+    same folds as BTTR under the ten-draw protocol (fold seed = draw seed).
+
+    The score of a record is the mean over the ensemble members of the pre-sigmoid
+    output. Each fold's test scores are z-scored by core.evaluate.fold_rescale with the
+    same ensemble's scores on that fold's training rows (the rows of tri and vai, the
+    outer training fold) before the folds are pooled. With a dict as info, the pooled
+    scores before rescaling are kept in info["raw"]."""
+    s = np.zeros(len(y)); raw = np.zeros(len(y))
     outer = StratifiedGroupKFold(OUTER, shuffle=True, random_state=fold_seed)
     for tr, te in outer.split(np.zeros(len(y)), y, groups):
         # inner validation split (patient-grouped) for early stopping
@@ -86,28 +93,45 @@ def cnn_oof(X, y, groups, fold_seed=SEED):
         itr, iva = next(inner.split(np.zeros(len(tr)), y[tr], groups[tr]))
         tri, vai = tr[itr], tr[iva]
         Xtr, Xte = _standardize(X[tri], X[te]); _, Xva = _standardize(X[tri], X[vai])
-        ens = np.zeros(len(te))
+        ens = np.zeros(len(te)); ens_tr = np.zeros(len(tri) + len(vai))
+        Xfit = np.concatenate([Xtr, Xva])          # the outer training fold, standardised by tri
         for sd in range(N_ENS):
             m = _train_one(Xtr, y[tri], Xva, y[vai], X.shape[1], SEED + sd)
             m.eval()
             with torch.no_grad():
-                ens += torch.sigmoid(m(torch.tensor(Xte, dtype=torch.float32, device=DEV))).cpu().numpy()
-        s[te] = ens / N_ENS
+                ens += m(torch.tensor(Xte, dtype=torch.float32, device=DEV)).cpu().numpy()
+                ens_tr += m(torch.tensor(Xfit, dtype=torch.float32, device=DEV)).cpu().numpy()
+        raw[te] = ens / N_ENS
+        s[te] = fold_rescale(ens_tr / N_ENS, ens / N_ENS)
+    if info is not None:
+        info["raw"] = raw
     return s
 
 
 def patient_boot(scores_dict, y, groups, n=N_BOOT):
+    """Patient bootstrap 95% CI of the AUROC of each score vector.
+
+    Each resample draws patients with replacement and keeps every record of each
+    drawn patient, with multiplicity; all methods are scored on the same resample.
+    A single-class resample is redrawn, so each interval rests on exactly n valid
+    resamples, and the count of redrawn resamples is printed. The generator is
+    seeded with SEED. Returns per method (AUROC on the original scores, 2.5th
+    percentile, 97.5th percentile).
+    """
     rng = np.random.default_rng(SEED)
     pats = np.unique(groups); idx_of = {p: np.where(groups == p)[0] for p in pats}
     out = {}
     coll = {m: [] for m in scores_dict}
-    for _ in range(n):
+    redrawn = 0
+    while len(coll[next(iter(coll))]) < n:
         chosen = rng.choice(pats, len(pats), replace=True)
         idx = np.concatenate([idx_of[p] for p in chosen])
         if len(np.unique(y[idx])) < 2:
+            redrawn += 1
             continue
         for m, s in scores_dict.items():
             coll[m].append(roc_auc_score(y[idx], s[idx]))
+    print(f"  patient bootstrap: {n} resamples, {redrawn} single-class resamples redrawn")
     for m, v in coll.items():
         v = np.array(v); out[m] = (float(roc_auc_score(y, scores_dict[m])), float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5)))
     return out

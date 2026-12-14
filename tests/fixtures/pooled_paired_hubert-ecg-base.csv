@@ -1,0 +1,5 @@
+cohort,baseline,mean_delta,ci_lo,ci_hi,frac_positive
+AFIB (primary),hubert_tuned,0.111,0.036,0.183,0.998
+AFIB (primary),hubert,0.14,0.052,0.221,1.0
+AFIB+AFLT (secondary),hubert_tuned,0.116,0.041,0.191,0.998
+AFIB+AFLT (secondary),hubert,0.173,0.08,0.256,1.0

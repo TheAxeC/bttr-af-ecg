@@ -1,0 +1,5 @@
+cohort,model,mean_delta,ci_lo,ci_hi,frac_positive
+AFIB (primary),bttr,0.124,0.033,0.215,0.996
+AFIB (primary),cnn,-0.045,-0.092,0.005,0.041
+AFIB+AFLT (secondary),bttr,0.153,0.063,0.239,0.999
+AFIB+AFLT (secondary),cnn,-0.061,-0.122,-0.005,0.015

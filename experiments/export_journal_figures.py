@@ -1,16 +1,23 @@
 """Write the paper's two figures as separate journal files.
 
 Fig1 = forest_auroc   (AUROC with 95% patient-bootstrap CI, both cohorts; from final_table.csv)
-Fig2 = interpret_afsr_afibonly_blocks   (BTTR block weight maps, primary cohort; from the committed .npz)
+Fig2 = interpret_afsr_afibonly_blocks   (BTTR block contribution maps, primary cohort; from the committed .npz):
+       interpret.render_block_maps, whose docstring states what the colour is (each block's signed contribution
+       map b_k W_k, positive toward AF, on one symmetric scale with one shared colorbar), the dashed lines (the
+       starts of the QRS, ST and T windows of weight_fractions.py), the triangle (the R-peak), the panel
+       order (largest share of the score variance first) and the panel titles (block number, |b| and that
+       share, from the npz's block_terms or, for an npz without them, from results/block_contributions.csv)
 
 Each figure is written as Fig<N>.eps (vector, fonts embedded as Type 42) and Fig<N>.tif (RGB, 8 bit,
 600 dpi, LZW) at a final width of 174 mm. The same drawing is also written as a 300 dpi RGB PNG into the
 manuscript figures folder under the manuscript's file names (forest_auroc.png, interpret_afsr_afibonly_blocks.png),
 so the in-text figures and the journal files show one layout. The drawing code is plot_forest.build_figure and
 interpret.render_block_maps; only the page size, the wrapping of the Fig2 panels into two rows,
-the lettering size (8 pt) and the removal of the in-figure suptitle differ from the manuscript PNGs.
+the lettering size (8 pt) and the removal of the in-figure suptitle differ from the default-size drawings of
+those functions in results/ (forest_auroc.png from plot_forest.py, interpret_afsr_afibonly_blocks.png from
+interpret_afsr.py).
 
-Journal files go to $BTTR_FIGURES_DIR if set, else <project>/admin/submission/figures/ (the parent of code/).
+Journal files go to $BTTR_FIGURES_DIR if set, else <project>/admin/submission-r2/figures/ (the parent of code/).
 The PNGs go to $BTTR_MANUSCRIPT_FIGURES_DIR if set, else <project>/manuscript/figures/; when that folder does
 not exist (a code-only deposit) the PNGs are skipped and the run says so.
 
@@ -32,7 +39,7 @@ from experiments import plot_forest
 from experiments import interpret
 
 FIGURES_DIR = Path(os.environ.get("BTTR_FIGURES_DIR") or
-                   config.RESULTS_DIR.parent.parent / "admin" / "submission" / "figures")
+                   config.RESULTS_DIR.parent.parent / "admin" / "submission-r2" / "figures")
 MANUSCRIPT_FIGURES_DIR = Path(os.environ.get("BTTR_MANUSCRIPT_FIGURES_DIR") or
                               config.RESULTS_DIR.parent.parent / "manuscript" / "figures")
 TIFF_DPI = 600
@@ -104,12 +111,26 @@ def fig1(font_name):
     plt.close(fig)
 
 
+def fig2_var_share(z):
+    """Each block's share of the score variance of the primary seed-0 fit: from the npz's block_terms, or
+    from the primary rows of results/block_contributions.csv for an npz without them (b checked equal)."""
+    if "block_terms" in z.files:
+        return interpret.score_var_shares(z["block_terms"])
+    bc = pd.read_csv(config.RESULTS_DIR / "block_contributions.csv")
+    bc = bc[bc.cohort == "primary (AFIB-only)"].sort_values("block")
+    if len(bc) != len(z["b"]) or not np.allclose(bc.b.to_numpy(), z["b"]):
+        raise RuntimeError("results/block_contributions.csv does not describe the fit of interpret_afsr_afibonly_blocks.npz; "
+                           "rerun python -m experiments.block_contributions")
+    return bc.score_var_share.to_numpy()
+
+
 def fig2(font_name):
     z = np.load(config.RESULTS_DIR / "interpret_afsr_afibonly_blocks.npz")
     with plt.rc_context(rc(font_name)):
         fig = interpret.render_block_maps(
             z["maps"], z["b"], z["t"], list(z["leads"]), ncols=4, figsize=(WIDTH_MM / MM, 5.0),
-            suptitle=False, tick_fs=LETTER_PT, title_fs=LETTER_PT, xlabel_fs=LETTER_PT, lead_labels="first_col")
+            suptitle=False, tick_fs=LETTER_PT, title_fs=LETTER_PT, xlabel_fs=LETTER_PT, lead_labels="first_col",
+            var_share=fig2_var_share(z))
         write_figure(fig, "Fig2", "interpret_afsr_afibonly_blocks")
     plt.close(fig)
 

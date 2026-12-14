@@ -12,7 +12,10 @@ Aligned = R-peak-aligned median beat; unaligned = the full 10 s window without
 registration. Writes results/matched_ablation.csv and the out-of-fold scores of
 every draw, with labels and patient ids, to results/matched_ablation_scores.npz
 (keys "<cohort>|<seed>|<name>", cohort afib or aflt, name <model>_<tensorisation>)
-for the paired alignment CIs in pooled_paired.py.
+for the paired alignment CIs in pooled_paired.py. Out-of-fold scores are pooled over the
+folds after core.evaluate.fold_rescale (each fold's test decision scores z-scored by the
+mean and SD of the same model's scores on that fold's training rows); the npz holds
+these rescaled scores.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from core import config
 from core import preprocess as pp
 from core.bttr_model import BTTRClassifier
+from core.evaluate import fold_rescale
 from experiments.attia_cnn import cnn_oof, patient_boot
 from experiments.harden_afsr import N_SEEDS, _afsr_frames, _build_recs, load_db
 
@@ -34,9 +38,12 @@ TENS = {"aligned": "median_beat", "unaligned": "window"}
 
 
 def bttr_oof(T, y, g, fold_seed):
+    """BTTR out-of-fold scores, each fold's test scores rescaled by fold_rescale with the
+    same model's scores on that fold's training rows."""
     s = np.full(len(y), np.nan)
     for tr, te in StratifiedGroupKFold(5, shuffle=True, random_state=fold_seed).split(np.zeros(len(y)), y, g):
-        s[te] = BTTRClassifier(nfactor=K).fit(T[tr], y[tr]).decision_function(T[te])
+        clf = BTTRClassifier(nfactor=K).fit(T[tr], y[tr])
+        s[te] = fold_rescale(clf.decision_function(T[tr]), clf.decision_function(T[te]))
     return s
 
 

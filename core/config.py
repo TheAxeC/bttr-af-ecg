@@ -19,13 +19,14 @@ Two selling points drive the experiments (see paper plan):
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 # --------------------------------------------------------------------------- #
-# Paths - CHANGE THESE                                                          #
+# Paths: PTB-XL from the environment variable PTBXL_DIR (run_all.sh sets it), results/ and manifests/ in the package folder #
 # --------------------------------------------------------------------------- #
-PTBXL_DIR = Path("~/data/ptb-xl").expanduser()   # has ptbxl_database.csv, records500/, records100/
+PTBXL_DIR = Path(os.environ.get("PTBXL_DIR", "~/data/ptb-xl")).expanduser()   # has ptbxl_database.csv, records500/, records100/; run_all.sh sets PTBXL_DIR
 RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"   # the package results/ dir (regenerable; deposit-excluded)
 MANIFEST_DIR = Path(__file__).resolve().parents[1] / "manifests"   # record-level cohort and split manifests (deposited)
 
@@ -52,9 +53,9 @@ DETECT_PER_CLASS = 500
 
 # --------------------------------------------------------------------------- #
 # Preprocessing (kept close to the thesis helpers.py, but no aggressive decimation:
-# the thesis x20 -> 25 Hz erases P/f-waves, the AF signature. We keep 250 Hz.)     #
+# the thesis x20 -> 25 Hz erases P/f-waves, the AF signature. Tensors are at 100 Hz,#
+# the beat modes at the record's own rate; preprocess.clean derives the factor.)   #
 # --------------------------------------------------------------------------- #
-DECIMATE_FACTOR = 5          # 500 -> 100 Hz; keeps P/f-wave band, shrinks the time mode
 WAVELET = "sym4"
 WAVELET_LEVEL = 3
 WAVELET_THRESHOLD = 7.0
@@ -69,7 +70,7 @@ BTTR_RATIOS = (95.0, 97.0, 99.0)
 
 # --------------------------------------------------------------------------- #
 # Tensorisation: how the ECG becomes a (sample x time x lead) tensor.          #
-#   'window' : full denoised 10 s strip (time x lead) - the thesis layout.     #
+#   'window' : full denoised 10 s strip at 100 Hz, 1000 samples (time x lead).  #
 #   'median_beat' : R-peak-aligned median beat (time x lead) - alignment-aware. #
 #   'median_beat_rr' : aligned beat + RR-tachogram pseudo-leads - rhythm-aware. #
 #       Winning tensorisation for DETECTION (BTTR 0.86 vs 0.79 plain).          #

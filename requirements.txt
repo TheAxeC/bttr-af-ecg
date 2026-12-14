@@ -8,3 +8,6 @@ wfdb>=4.1
 matplotlib>=3.7      # only for interpret.py figures (optional at runtime)
 torch>=2.1           # CNN baseline and the HuBERT-ECG encoder
 transformers>=4.40   # loads the HuBERT-ECG checkpoint
+huggingface_hub>=0.23  # downloads the HuBERT-ECG weights at the pinned revision
+safetensors>=0.4     # reads the HuBERT-ECG weights
+Pillow>=10.0         # writes the journal TIFF files (export_journal_figures.py)
